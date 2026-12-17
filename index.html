@@ -53446,18 +53446,78 @@ const horn=new THREE.Mesh(new THREE.ConeGeometry(.55,.85,18,1,true),new THREE.Me
 horn.position.set(3.6,1.85,-3.75);horn.rotation.x=-.9;scene.add(horn);
 cyl(.035,.035,.8,gold,3.6,1.35,-3.55,8).rotation.x=.5;
 collide(3.6,-3.3,.65,.65);
-// photo frames (cloud photos land here)
+// photo frames (cloud photos land here) — proper wall size, mat + rails, warm default scenes
 const frameMeshes=[];
-function frame(x,y,z,ry,w=.85,h=1.05,label=''){const g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=ry;scene.add(g);
- const fr=new THREE.Mesh(new THREE.BoxGeometry(w+.12,h+.12,.06),gold);g.add(fr);
- const tex=canvasTex((c,cw,ch)=>{const gr=c.createLinearGradient(0,0,0,ch);gr.addColorStop(0,'#274b73');gr.addColorStop(1,'#eaf4ff');c.fillStyle=gr;c.fillRect(0,0,cw,ch);
-  c.fillStyle='#fff';c.font='64px serif';c.textAlign='center';c.fillText('❄',cw/2,ch/2);c.font='30px sans-serif';c.fillText(label||'圣诞快乐',cw/2,ch/2+70)},400,500);
- const pic=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map:tex}));pic.position.z=.04;g.add(pic);
+function defaultSceneTex(variant){
+ return canvasTex((c,w,h)=>{
+  const sky=c.createLinearGradient(0,0,0,h);
+  sky.addColorStop(0,variant%2?'#2b3a67':'#7a4a63');sky.addColorStop(.55,'#c97b5a');sky.addColorStop(1,'#f6d9b8');
+  c.fillStyle=sky;c.fillRect(0,0,w,h);
+  c.fillStyle='rgba(255,240,200,.95)';c.beginPath();c.arc(w*.78,h*.2,34,0,7);c.fill(); // low sun/moon
+  // aurora ribbons
+  c.globalAlpha=.35;c.strokeStyle='#5fe8b0';c.lineWidth=26;c.lineCap='round';
+  c.beginPath();c.moveTo(-20,h*.3);c.bezierCurveTo(w*.3,h*.12,w*.6,h*.34,w+20,h*.18);c.stroke();c.globalAlpha=1;
+  // distant pines
+  c.fillStyle='#24382e';
+  for(let i=0;i<9;i++){const x=20+i*(w-40)/8,ph=120+((i*53+variant*31)%70);
+   c.beginPath();c.moveTo(x,h*.72-ph);c.lineTo(x-34,h*.72);c.lineTo(x+34,h*.72);c.closePath();c.fill();
+   c.fillStyle='rgba(255,255,255,.75)';c.beginPath();c.moveTo(x,h*.72-ph);c.lineTo(x-16,h*.72-ph*.55);c.lineTo(x+16,h*.72-ph*.55);c.closePath();c.fill();c.fillStyle='#24382e'}
+  // snow ground
+  c.fillStyle='#f4f8ff';c.beginPath();c.moveTo(0,h*.72);
+  c.bezierCurveTo(w*.3,h*.66,w*.65,h*.78,w,h*.7);c.lineTo(w,h);c.lineTo(0,h);c.closePath();c.fill();
+  if(variant%3===0){ // A-frame cabin, warm windows
+   c.fillStyle='#5a3420';c.beginPath();c.moveTo(w*.5,h*.34);c.lineTo(w*.24,h*.74);c.lineTo(w*.76,h*.74);c.closePath();c.fill();
+   c.fillStyle='#ffd98a';c.beginPath();c.moveTo(w*.5,h*.42);c.lineTo(w*.36,h*.72);c.lineTo(w*.64,h*.72);c.closePath();c.fill();
+   c.strokeStyle='#4a2a18';c.lineWidth=7;c.beginPath();c.moveTo(w*.5,h*.42);c.lineTo(w*.5,h*.72);c.moveTo(w*.4,h*.6);c.lineTo(w*.6,h*.6);c.stroke();
+   c.fillStyle='#fff';c.beginPath();c.moveTo(w*.5,h*.34);c.lineTo(w*.42,h*.46);c.lineTo(w*.58,h*.46);c.closePath();c.fill();
+  }else if(variant%3===1){ // decorated tree
+   c.fillStyle='#6b4423';c.fillRect(w*.47,h*.68,w*.06,h*.1);
+   for(let i=0;i<4;i++){const y=h*(.34+i*.11),tw=w*(.16+i*.07);
+    c.fillStyle=i%2?'#1f5c3a':'#276b44';c.beginPath();c.moveTo(w*.5,y);c.lineTo(w*.5-tw,y+h*.18);c.lineTo(w*.5+tw,y+h*.18);c.closePath();c.fill()}
+   const cols=['#ff5a4e','#ffd95e','#5ec8ff','#ff9ad5'];
+   for(let i=0;i<26;i++){c.fillStyle=cols[i%4];c.beginPath();
+    c.arc(w*.5+Math.sin(i*2.4)*w*(.05+(i%5)*.035),h*(.42+(i%9)*.04),7,0,7);c.fill()}
+   c.fillStyle='#ffd95e';c.font='54px serif';c.textAlign='center';c.fillText('★',w*.5,h*.36);
+  }else{ // snowman + sled
+   c.fillStyle='#fff';c.beginPath();c.arc(w*.42,h*.68,58,0,7);c.arc(w*.42,h*.53,40,0,7);c.fill();
+   c.fillStyle='#222';c.beginPath();c.arc(w*.42-13,h*.51,5,0,7);c.arc(w*.42+13,h*.51,5,0,7);c.fill();
+   c.fillStyle='#e8762a';c.beginPath();c.moveTo(w*.42,h*.54);c.lineTo(w*.42+34,h*.57);c.lineTo(w*.42,h*.58);c.closePath();c.fill();
+   c.fillStyle='#c0392b';c.fillRect(w*.42-30,h*.45,60,12);c.fillRect(w*.42-20,h*.38,40,20);
+   c.fillStyle='#c0392b';c.fillRect(w*.6,h*.7,w*.24,16);c.strokeStyle='#8a6a2a';c.lineWidth=6;
+   c.beginPath();c.moveTo(w*.58,h*.78);c.lineTo(w*.88,h*.78);c.stroke();
+  }
+  c.fillStyle='rgba(255,255,255,.9)';
+  for(let i=0;i<70;i++){c.beginPath();c.arc((i*97+variant*41)%w,(i*61)%h,2.4,0,7);c.fill()}
+ },512,640)}
+let frameVariant=0;
+function frame(x,y,z,ry,w=.62,h=.78){
+ const g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=ry;scene.add(g);
+ const rail=.055,depth=.05;
+ const back=new THREE.Mesh(new THREE.BoxGeometry(w+rail*2,h+rail*2,.03),darkWood);back.position.z=-.01;g.add(back);
+ const mat=new THREE.Mesh(new THREE.PlaneGeometry(w+.07,h+.07),M(0xf7efe0,.95));mat.position.z=.012;g.add(mat);
+ [[0,h/2+rail/2,w+rail*2,rail],[0,-h/2-rail/2,w+rail*2,rail],
+  [-w/2-rail/2,0,rail,h],[w/2+rail/2,0,rail,h]].forEach(([rx,ry2,rw,rh])=>{
+  const r=new THREE.Mesh(new THREE.BoxGeometry(rw,rh,depth),gold);r.position.set(rx,ry2,.02);g.add(r)});
+ const pic=new THREE.Mesh(new THREE.PlaneGeometry(w,h),
+  new THREE.MeshStandardMaterial({map:defaultSceneTex(frameVariant++),roughness:.85}));
+ pic.position.z=.03;pic.userData={isPhotoFrame:true,aspect:w/h};g.add(pic);
  frameMeshes.push(pic);return pic}
-frame(-5.9,2.3,-1.2,Math.PI/2);frame(-5.9,2.3,-.05,Math.PI/2);frame(-5.9,2.3,1.1,Math.PI/2);
-frame(3.4,2.45,-4.9,0,.8,1);frame(4.55,2.45,-4.9,0,.8,1);
-const mantelFrame=frame(-1.05,3.35,-4.55,0,.5,.62,'壁炉相框');
-const deskFrame=frame(-4.55,1.45,-3.95,.5,.42,.52,'桌面相框');
+// triptych on left wall, pair on back wall, mantel + desk frames — modest, evenly spaced
+frame(-5.93,1.55,-2.3,Math.PI/2);frame(-5.93,1.55,-1.45,Math.PI/2);frame(-5.93,1.55,-.6,Math.PI/2);
+frame(3.15,2.05,-4.93,0,.58,.72);frame(4.05,2.05,-4.93,0,.58,.72);
+const mantelFrame=frame(-1.05,3.28,-4.62,0,.36,.45);
+const deskFrame=frame(-4.62,1.38,-3.98,.5,.32,.4);
+function applyPhotoToFrame(pic,url){
+ new THREE.TextureLoader().load(url,t=>{
+  t.colorSpace=THREE.SRGBColorSpace;
+  t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  const iw=t.image.width,ih=t.image.height,fa=pic.userData.aspect,ia=iw/ih;
+  // cover-crop: fill frame, crop overflow, never stretch
+  if(ia>fa){t.repeat.set(fa/ia,1);t.offset.set((1-fa/ia)/2,0)}
+  else{t.repeat.set(1,ia/fa);t.offset.set(0,(1-ia/fa)/2)}
+  t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
+  pic.material=new THREE.MeshStandardMaterial({map:t,roughness:.85});
+ },undefined,()=>{/* keep default scene on load error */})}
 // stairs + upstairs observatory
 for(let i=0;i<11;i++)box(1.5,.16,.62,wood,5.05,.35+i*.29,3.4-i*.52);
 box(.08,.08,6.4,darkWood,4.32,2.6,.6).rotation.x=.51;
@@ -53589,6 +53649,7 @@ const player={pos:new THREE.Vector3(0,1.7,19),yaw:0,pitch:-.04,vy:0,groundY:0};
 const viewParam=new URLSearchParams(location.search).get('view');
 if(viewParam==='inside'){player.pos.set(2.7,1.7,4.3);player.yaw=.52}
 if(viewParam==='upstairs'){player.pos.set(2.6,5.23,-.6);player.yaw=.25;player.pitch=.05}
+if(viewParam==='frames'){player.pos.set(-2.6,1.7,-1.45);player.yaw=Math.PI/2}
 if(viewParam==='porch'){player.pos.set(0,1.7,11.5)}
 const keys={};let joyVec={x:0,y:0};
 addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'){jump();e.preventDefault()}
@@ -53722,7 +53783,7 @@ const interacts=[
  {pos:new THREE.Vector3(-3.6,1.6,1.8),r:3,label:()=>treeOn?'熄灭树灯':'点亮圣诞树 🎄',
   action:()=>{treeOn=!treeOn;toast(treeOn?'🎄 圣诞树亮了':'树灯熄了')}},
  {pos:new THREE.Vector3(-3.9,1.3,-2.9),r:2.7,label:()=>'写贺卡 ✉️',action:()=>{openPanel('pCard');loadCards()}},
- {pos:new THREE.Vector3(-5.2,2,-.05),r:3,label:()=>'照片墙 · 换照片 🖼️',action:()=>{openPanel('pPhoto');loadPhotos()}},
+ {pos:new THREE.Vector3(-5.2,1.6,-1.45),r:3,label:()=>'照片墙 · 换照片 🖼️',action:()=>{openPanel('pPhoto');loadPhotos()}},
  {pos:new THREE.Vector3(0,1.6,-3.6),r:2.8,label:()=>'壁炉相框 🖼️',action:()=>{openPanel('pPhoto');loadPhotos()}},
  {pos:new THREE.Vector3(3.6,1.4,-2.6),r:2.7,label:()=>musicOn?'暂停唱片 🎵':'播放唱片 🎵',
   action:()=>{setMusic(!musicOn);toast(musicOn?'🎵 铃儿响叮当':'唱片暂停了')}},
@@ -53734,6 +53795,8 @@ const interacts=[
 const ray=new THREE.Raycaster();
 function tapObject(e){const v=new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);
  ray.setFromCamera(v,camera);
+ const fh=ray.intersectObjects(frameMeshes,false);
+ if(fh.length&&player.pos.distanceTo(fh[0].point)<5.5){openPanel('pPhoto');loadPhotos();return}
  let best=null,bd=1e9;
  for(const it of interacts){const d=ray.ray.distanceToPoint(it.pos);
   if(d<1.3&&player.pos.distanceTo(it.pos)<it.r+2.5&&d<bd){bd=d;best=it}}
@@ -53780,9 +53843,7 @@ async function loadPhotos(force){if(photosLoaded&&!force)return;
   const urls=files.slice(0,30).map(f=>pubUrl('cabin/photos/'+f.name));
   $('photos').innerHTML=urls.length?urls.map(u=>`<img src="${u}" loading="lazy">`).join('')
    :'<p>还没有照片，上传第一张吧 🖼️</p>';
-  urls.slice(0,frameMeshes.length).forEach((u,i)=>{
-   new THREE.TextureLoader().load(u,t=>{t.colorSpace=THREE.SRGBColorSpace;
-    frameMeshes[i].material=new THREE.MeshStandardMaterial({map:t})})});
+  urls.slice(0,frameMeshes.length).forEach((u,i)=>applyPhotoToFrame(frameMeshes[i],u));
   photosLoaded=true;
  }catch(e){$('photos').innerHTML='<p>云端暂时连不上，稍后再试。</p>'}}
 $('photoSend').onclick=async()=>{const f=$('photoFile').files[0];
@@ -53790,7 +53851,7 @@ $('photoSend').onclick=async()=>{const f=$('photoFile').files[0];
  if(!f.type.startsWith('image/')){toast('只能上传图片哦');return}
  if(f.size>15*1024*1024){toast('照片太大了，换一张小点的');return}
  const btn=$('photoSend');btn.disabled=true;btn.textContent='压缩并上传中…';
- try{const img=await createImageBitmap(f);
+ try{let img;try{img=await createImageBitmap(f,{imageOrientation:'from-image'})}catch(_){img=await createImageBitmap(f)}
   const scale=Math.min(1,900/Math.max(img.width,img.height));
   const c=document.createElement('canvas');
   c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);
