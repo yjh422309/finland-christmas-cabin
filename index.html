@@ -28,7 +28,7 @@ button.pill{cursor:pointer;font-size:16px;padding:7px 11px}button.pill:active{tr
 .big{width:100%;padding:13px;border:none;border-radius:13px;background:linear-gradient(135deg,#c0392b,#e67e22);color:#fff;font-size:16px;cursor:pointer;margin-top:8px}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1;padding:11px 6px;border-radius:12px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;font-size:14px;cursor:pointer}
 .row button.on{background:#b7791f;border-color:#ffd27a}
-.card{background:linear-gradient(160deg,#fff8ea,#ffe9c9);color:#5b3a1e;border-radius:14px;padding:12px 14px;margin:10px 0}
+.card{background:linear-gradient(160deg,#fff8ea,#ffe9c9);color:#5b3a1e;border-radius:14px;padding:12px 14px;margin:10px 0;position:relative}.delBtn{background:#c0392b;color:#fff;border:0;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;margin-top:8px}.photoCell{position:relative}.photoCell .delBtn{position:absolute;right:4px;bottom:4px;margin:0;padding:3px 8px}.adminBtn{background:#ffffff22;color:inherit;border:1px solid #ffffff55;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;margin-top:8px}
 .card b{color:#a93226}.card small{opacity:.65}.card div{margin-top:5px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
 #photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}#photos img{width:100%;height:92px;object-fit:cover;border-radius:10px;border:2px solid #fff3}
 #loading{position:fixed;inset:0;z-index:30;background:linear-gradient(#16283f,#0b1626);display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;font-size:17px}
@@ -48,15 +48,15 @@ button.pill{cursor:pointer;font-size:16px;padding:7px 11px}button.pill:active{tr
 <div id="joy"><div id="stick"></div></div><button id="jump">跳</button>
 
 <div class="panel" id="pCard"><button class="x" data-x="pCard">×</button><h2>✉️ 写一张圣诞贺卡</h2>
-<p>写下祝福存到云端，任何打开小屋的人都能在书桌这里看到。</p>
+<p>写下祝福存到云端，任何打开小屋的人都能在书桌这里看到。自己写的贺卡可以自己删（认这台手机），管理员可以删全部。</p>
 <input id="cardName" maxlength="20" placeholder="你的名字">
 <textarea id="cardMsg" maxlength="300" placeholder="圣诞快乐！愿……"></textarea>
-<button class="big" id="cardSend">把贺卡放上书桌 🎄</button><div id="cardList"><p>正在读取云端贺卡…</p></div></div>
+<button class="big" id="cardSend">把贺卡放上书桌 🎄</button><button class="adminBtn" id="adminBtn1">🔑 管理员</button><div id="cardList"><p>正在读取云端贺卡…</p></div></div>
 
 <div class="panel" id="pPhoto"><button class="x" data-x="pPhoto">×</button><h2>🖼️ 小屋照片墙</h2>
-<p>上传照片会存到云端并挂上相框，所有人都能看见。照片会自动压缩。</p>
+<p>上传照片会存到云端并挂上相框，所有人都能看见。照片会自动压缩。自己传的照片可以自己删（认这台手机），管理员可以删全部。</p>
 <input type="file" id="photoFile" accept="image/*">
-<button class="big" id="photoSend">上传并挂上相框</button><div id="photos"></div></div>
+<button class="big" id="photoSend">上传并挂上相框</button><button class="adminBtn" id="adminBtn2">🔑 管理员</button><div id="photos"></div></div>
 
 <div class="panel" id="pGram"><button class="x" data-x="pGram">×</button><h2>🎵 留声机</h2>
 <p>唱片：《铃儿响叮当》· 现场合成演奏</p>
@@ -58418,15 +58418,48 @@ async function sbList(prefix){const r=await fetch(`${SB_URL}/storage/v1/object/l
 async function sbUpload(path,blob,type){const r=await fetch(`${SB_URL}/storage/v1/object/${BUCKET}/${path}`,{
  method:'POST',headers:{...sbHeaders,'Content-Type':type,'x-upsert':'false'},body:blob});
  if(!r.ok)throw new Error('upload '+r.status);return r.json()}
+async function sbDelete(path){const r=await fetch(`${SB_URL}/storage/v1/object/${BUCKET}`,{
+ method:'DELETE',headers:{...sbHeaders,'Content-Type':'application/json'},
+ body:JSON.stringify({prefixes:[path]})});
+ if(!r.ok)throw new Error('delete '+r.status);return r.json()}
 const pubUrl=p=>`${SB_URL}/storage/v1/object/public/${BUCKET}/${p}`;
+/* delete ownership: random device key stays in this browser's localStorage;
+   only its SHA-256 hash is stored with the card / in the photo filename, so
+   other visitors cannot see the key. Legacy items without an owner hash can
+   only be deleted by the admin. Admin password is checked against its hash;
+   unlock lasts until the page is closed/reloaded. */
+async function sha256hex(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));
+ return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+let deviceKey=localStorage.getItem('cabinDeviceKey');
+if(!deviceKey){deviceKey=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');
+ localStorage.setItem('cabinDeviceKey',deviceKey)}
+const myOwnerHashP=sha256hex('cabin-owner-v1:'+deviceKey);
+const ADMIN_HASH='c795914b60e16d6a6d019c3dfa58bf7af1967f1a98d530664df70a3fb9de52ce';
+let adminUnlocked=false;
+async function toggleAdmin(){
+ if(adminUnlocked){adminUnlocked=false;toast('管理员已退出 🔒')}
+ else{const pw=prompt('输入管理员密码');if(pw===null)return;
+  if(await sha256hex('cabin-admin-v1:'+pw)===ADMIN_HASH){adminUnlocked=true;toast('管理员模式：可以删全部 🔑')}
+  else{toast('密码不对 🙅');return}}
+ for(const id of['adminBtn1','adminBtn2']){const b=$(id);if(b)b.textContent=adminUnlocked?'🔓 管理员（点此退出）':'🔑 管理员'}
+ loadCards(true);loadPhotos(true)}
+$('adminBtn1').onclick=toggleAdmin;$('adminBtn2').onclick=toggleAdmin;
+async function doDelete(path,label,reload){
+ if(!confirm('确定删除'+label+'吗？删了就没了。'))return;
+ try{await sbDelete(path);toast('已删除 🗑️');await reload(true)}
+ catch(e){toast('删除失败，检查网络再试')}}
 let cardsLoaded=false,photosLoaded=false;
 async function loadCards(force){if(cardsLoaded&&!force)return;
- try{const files=await sbList('cabin/cards/');
+ try{const myHash=await myOwnerHashP;
+  const files=await sbList('cabin/cards/');
   const cards=await Promise.all(files.slice(0,40).map(async f=>{
-   try{return await(await fetch(pubUrl('cabin/cards/'+f.name))).json()}catch(e){return null}}));
+   try{const c=await(await fetch(pubUrl('cabin/cards/'+f.name))).json();c._file=f.name;return c}catch(e){return null}}));
   const ok=cards.filter(Boolean);
-  $('cardList').innerHTML=ok.length?ok.map(c=>`<div class="card"><b>${esc(c.name||'一位朋友')}</b> <small>${esc(c.date||'')}</small><div>${esc(c.msg||'')}</div></div>`).join('')
+  $('cardList').innerHTML=ok.length?ok.map(c=>{
+   const mine=c.owner&&c.owner===myHash, can=mine||adminUnlocked;
+   return `<div class="card"><b>${esc(c.name||'一位朋友')}</b> <small>${esc(c.date||'')}</small><div>${esc(c.msg||'')}</div>${can?`<button class="delBtn" data-del="cabin/cards/${esc(c._file)}">🗑️ 删除${mine&&!adminUnlocked?'（我写的）':''}</button>`:''}</div>`}).join('')
    :'<p>书桌上还没有贺卡，写第一张吧 ✉️</p>';
+  $('cardList').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>doDelete(b.dataset.del,'这张贺卡',loadCards));
   cardsLoaded=true;
  }catch(e){$('cardList').innerHTML='<p>云端暂时连不上，稍后再试。</p>'}}
 $('cardSend').onclick=async()=>{const name=$('cardName').value.trim()||'一位朋友';
@@ -58434,16 +58467,21 @@ $('cardSend').onclick=async()=>{const name=$('cardName').value.trim()||'一位�
  const btn=$('cardSend');btn.disabled=true;btn.textContent='正在放到书桌上…';
  try{const d=new Date(),date=`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
   const file=`cabin/cards/${Date.now()}-${Math.random().toString(36).slice(2,8)}.json`;
-  await sbUpload(file,new Blob([JSON.stringify({name,msg,date})],{type:'application/json'}),'application/json');
+  await sbUpload(file,new Blob([JSON.stringify({name,msg,date,owner:await myOwnerHashP})],{type:'application/json'}),'application/json');
   $('cardMsg').value='';toast('贺卡已存到云端 🎄');await loadCards(true);
  }catch(e){toast('发送失败，检查网络再试')}
  btn.disabled=false;btn.textContent='把贺卡放上书桌 🎄'};
 async function loadPhotos(force){if(photosLoaded&&!force)return;
- try{const files=await sbList('cabin/photos/');
-  const urls=files.slice(0,30).map(f=>pubUrl('cabin/photos/'+f.name));
-  $('photos').innerHTML=urls.length?urls.map(u=>`<img src="${u}" loading="lazy">`).join('')
+ try{const myHash=await myOwnerHashP;
+  const files=await sbList('cabin/photos/');
+  const items=files.slice(0,30).map(f=>({name:f.name,url:pubUrl('cabin/photos/'+f.name),
+   owner:(f.name.match(/-o([0-9a-f]{16})\.jpg$/)||[])[1]||''}));
+  $('photos').innerHTML=items.length?items.map(it=>{
+   const mine=it.owner&&myHash.startsWith(it.owner), can=mine||adminUnlocked;
+   return `<div class="photoCell"><img src="${it.url}" loading="lazy">${can?`<button class="delBtn" data-del="cabin/photos/${esc(it.name)}">🗑️</button>`:''}</div>`}).join('')
    :'<p>还没有照片，上传第一张吧 🖼️</p>';
-  urls.slice(0,frameMeshes.length).forEach((u,i)=>applyPhotoToFrame(frameMeshes[i],u));
+  $('photos').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>doDelete(b.dataset.del,'这张照片',loadPhotos));
+  items.slice(0,frameMeshes.length).forEach((it,i)=>applyPhotoToFrame(frameMeshes[i],it.url));
   photosLoaded=true;
  }catch(e){$('photos').innerHTML='<p>云端暂时连不上，稍后再试。</p>'}}
 $('photoSend').onclick=async()=>{const f=$('photoFile').files[0];
@@ -58458,7 +58496,8 @@ $('photoSend').onclick=async()=>{const f=$('photoFile').files[0];
   c.getContext('2d').drawImage(img,0,0,c.width,c.height);
   const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.82));
   if(blob.size>900*1024)throw new Error('too big');
-  await sbUpload(`cabin/photos/${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`,blob,'image/jpeg');
+  const ownerTag=(await myOwnerHashP).slice(0,16);
+  await sbUpload(`cabin/photos/${Date.now()}-${Math.random().toString(36).slice(2,8)}-o${ownerTag}.jpg`,blob,'image/jpeg');
   toast('照片挂上相框啦 🖼️');await loadPhotos(true);
  }catch(e){toast('上传失败，换张照片再试')}
  btn.disabled=false;btn.textContent='上传并挂上相框'};
