@@ -1,0 +1,40 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>圣诞小屋后台</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#10182e;color:#f5efe4}main{max-width:900px;margin:auto;padding:18px 14px 50px}h1{font-size:24px;margin:8px 0 4px}.sub{color:#b9c2d8;font-size:13px}.panel{background:#1a2440;border:1px solid #ffffff22;border-radius:16px;padding:16px;margin:16px 0}input{width:100%;padding:13px;border-radius:10px;border:1px solid #ffffff33;background:#0d1428;color:#fff;font-size:16px}button{border:0;border-radius:10px;padding:10px 14px;cursor:pointer;font-size:14px}.primary{background:#c73e3a;color:#fff;width:100%;margin-top:10px;padding:13px}.ghost{background:#ffffff1c;color:#fff}.del{background:#c0392b;color:#fff}.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.tabs{display:flex;gap:8px;margin:14px 0}.tab{flex:1;background:#ffffff18;color:#fff}.tab.on{background:#c73e3a}.card{background:linear-gradient(160deg,#fff8ea,#ffe9c9);color:#5b3a1e;border-radius:14px;padding:13px;margin:10px 0}.card small{color:#8a6a45}.msg{white-space:pre-wrap;word-break:break-word;margin:7px 0}.meta{font-size:11px;opacity:.65;word-break:break-all}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.photo{background:#0d1428;border-radius:12px;overflow:hidden}.photo img{width:100%;height:150px;object-fit:cover;display:block}.photo div{padding:8px}.empty{color:#b9c2d8;text-align:center;padding:24px}.err{color:#ff9c94;min-height:20px}.hidden{display:none!important}a{color:#ffd27d}
+</style></head><body><main>
+<h1>🎄 圣诞小屋后台</h1><div class="sub">单独管理所有贺卡和照片，不用进小屋。</div>
+<section id="gate" class="panel"><p>输入管理员密码</p><input id="pw" type="password" inputmode="numeric" autocomplete="current-password" placeholder="管理员密码"><button class="primary" id="unlock">进入后台</button><p class="err" id="err"></p></section>
+<section id="app" class="hidden">
+<div class="row"><b id="counts">正在读取…</b><span><button class="ghost" id="refresh">刷新</button> <button class="ghost" id="lock">退出</button></span></div>
+<div class="tabs"><button class="tab on" id="tabCards">✉️ 贺卡</button><button class="tab" id="tabPhotos">🖼️ 照片</button></div>
+<div id="cards"></div><div id="photos" class="hidden"></div>
+<p class="sub">删除后小屋里也会同步消失，删了不能恢复。</p>
+</section></main><script>
+const SB_URL='https://rjjeptatfdnnddprkfdx.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJqamVwdGF0ZmRubmRkcHJrZmR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczMjE2NTYsImV4cCI6MjExMjg5NzY1Nn0.oV9tPe3ab-7cet3QROK5Wv0emRZKR0K3SsPeLPPHp-4';
+const BUCKET='tree-photos';
+const ADMIN_HASH='c795914b60e16d6a6d019c3dfa58bf7af1967f1a98d530664df70a3fb9de52ce';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function sha256hex(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+const headers={'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY};
+async function sbList(prefix){let all=[],offset=0;while(true){const r=await fetch(`${SB_URL}/storage/v1/object/list/${BUCKET}`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({prefix,limit:1000,offset,sortBy:{column:'created_at',order:'desc'}})});if(!r.ok)throw new Error('list '+r.status);const page=(await r.json()).filter(f=>f.id);all.push(...page);if(page.length<1000)break;offset+=1000}return all}
+async function sbDelete(path){const r=await fetch(`${SB_URL}/storage/v1/object/${BUCKET}`,{method:'DELETE',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({prefixes:[path]})});if(!r.ok)throw new Error('delete '+r.status)}
+const pub=p=>`${SB_URL}/storage/v1/object/public/${BUCKET}/${p}`;
+async function del(path,label){if(!confirm('确定删除'+label+'吗？删了就没了。'))return;try{await sbDelete(path);await load()}catch(e){alert('删除失败，检查网络再试')}}
+async function load(){
+ $('counts').textContent='正在读取…';
+ try{
+  const [cardFiles,photoFiles]=await Promise.all([sbList('cabin/cards/'),sbList('cabin/photos/')]);
+  const cards=await Promise.all(cardFiles.map(async f=>{try{const c=await(await fetch(pub('cabin/cards/'+f.name),{cache:'no-store'})).json();return {...c,_file:f.name,_created:f.created_at||''}}catch(e){return {name:'（读不出的贺卡）',msg:'',_file:f.name,_created:f.created_at||''}}}));
+  $('counts').textContent=`共 ${cards.length} 张贺卡 · ${photoFiles.length} 张照片`;
+  $('cards').innerHTML=cards.length?cards.map(c=>`<article class="card"><b>${esc(c.name||'一位朋友')}</b> <small>${esc(c.date||'')}</small><div class="msg">${esc(c.msg||'')}</div><div class="meta">${esc(c._file)}</div><button class="del" data-del="cabin/cards/${esc(c._file)}" data-label="这张贺卡">🗑️ 删除</button></article>`).join(''):'<div class="empty">还没有贺卡</div>';
+  $('photos').innerHTML=photoFiles.length?`<div class="grid">${photoFiles.map(f=>`<article class="photo"><a href="${pub('cabin/photos/'+f.name)}" target="_blank" rel="noopener"><img loading="lazy" src="${pub('cabin/photos/'+f.name)}" alt="小屋照片"></a><div><div class="meta">${esc(f.name)}</div><button class="del" data-del="cabin/photos/${esc(f.name)}" data-label="这张照片">🗑️ 删除</button></div></article>`).join('')}</div>`:'<div class="empty">还没有照片</div>';
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>del(b.dataset.del,b.dataset.label));
+ }catch(e){$('counts').textContent='云端暂时连不上，点刷新再试。'}
+}
+async function unlock(){const pw=$('pw').value;if(await sha256hex('cabin-admin-v1:'+pw)!==ADMIN_HASH){$('err').textContent='密码不对';return}$('pw').value='';$('gate').classList.add('hidden');$('app').classList.remove('hidden');load()}
+$('unlock').onclick=unlock;$('pw').addEventListener('keydown',e=>{if(e.key==='Enter')unlock()});
+$('refresh').onclick=load;$('lock').onclick=()=>location.reload();
+$('tabCards').onclick=()=>{$('cards').classList.remove('hidden');$('photos').classList.add('hidden');$('tabCards').classList.add('on');$('tabPhotos').classList.remove('on')};
+$('tabPhotos').onclick=()=>{$('photos').classList.remove('hidden');$('cards').classList.add('hidden');$('tabPhotos').classList.add('on');$('tabCards').classList.remove('on')};
+</script></body></html>
